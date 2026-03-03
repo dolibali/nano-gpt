@@ -214,12 +214,16 @@ def estimate_loss(
             if i >= eval_iters:
                 break
             
+            print(f"  评估 {split} 批次 {i+1}/{eval_iters}...", end='\r')
             x, y = x.to(device), y.to(device)
-            _, loss = model(x, y)
+            
+            with torch.no_grad():
+                _, loss = model(x, y)
             total_loss += loss.item()
             count += 1
         
         losses[split] = total_loss / count if count > 0 else float('inf')
+        print(f"  {split} 评估完成: {losses[split]:.4f}          ")
     
     model.train()
     return losses

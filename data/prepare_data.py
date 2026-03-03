@@ -205,18 +205,47 @@ def prepare_bpe_tokenizer_data(
 
 def main():
     """主函数"""
+    import argparse
+    
+    parser = argparse.ArgumentParser(description="Nano-GPT 数据准备")
+    parser.add_argument(
+        "--input",
+        type=str,
+        default=None,
+        help="输入文本文件路径（如果不指定，则下载莎士比亚数据集）"
+    )
+    parser.add_argument(
+        "--name",
+        type=str,
+        default="custom",
+        help="数据集名称（用于保存文件）"
+    )
+    
+    args = parser.parse_args()
+    
     print("=" * 60)
     print("Nano-GPT 数据准备")
     print("=" * 60)
     
     # 数据目录
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    # script_dir 是 data/ 目录，我们直接使用它作为 data_dir
     data_dir = script_dir  # data文件夹
     
-    # 下载/加载数据
-    filepath = download_shakespeare(data_dir)
-    text = load_text(filepath)
+    # 加载数据
+    if args.input:
+        # 使用自定义文本文件
+        filepath = args.input
+        print(f"\n使用自定义数据: {filepath}")
+        
+        if not os.path.exists(filepath):
+            print(f"错误: 文件不存在 {filepath}")
+            return
+        
+        text = load_text(filepath)
+    else:
+        # 下载莎士比亚数据集
+        filepath = download_shakespeare(data_dir)
+        text = load_text(filepath)
     
     print(f"\n文本长度: {len(text):,} 字符")
     print(f"前100个字符: {text[:100]}...")
@@ -227,7 +256,7 @@ def main():
     # 字符级分词器（推荐入门使用）
     meta["char"] = prepare_char_tokenizer_data(text, data_dir)
     
-    # BPE分词器（更高效）
+    # BPE分词器（更高效，支持中文）
     meta["bpe"] = prepare_bpe_tokenizer_data(text, data_dir)
     
     # 保存元信息
@@ -243,6 +272,10 @@ def main():
     print("\n下一步:")
     print("1. 运行 python train.py 开始训练")
     print("2. 或修改 train.py 中的配置来调整模型参数")
+    
+    if args.input:
+        print(f"\n提示: 使用了自定义数据集 '{args.name}'")
+        print("训练时请确保使用正确的分词器类型（推荐中文使用BPE）")
 
 
 if __name__ == "__main__":

@@ -82,18 +82,112 @@ python data/prepare_data.py
 ### 4. 训练模型
 
 ```bash
+# 使用默认配置训练
 python train.py
+
+# 指定配置和迭代次数
+python train.py --config small --max_iters 5000
+
+# 从检查点恢复训练
+python train.py --resume checkpoints/checkpoint_1000.pt
+
+# 使用BPE分词器（推荐中文）
+python train.py --tokenizer bpe --max_iters 5000
+
+# 减少批次大小以节省内存
+python train.py --batch_size 16 --max_iters 5000
 ```
 
-### 5. 生成文本
+#### 训练参数说明：
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `--config` | `small` | 模型配置：`nano`, `small`, `medium` |
+| `--batch_size` | `32` | 批次大小（内存不足时减小） |
+| `--max_iters` | `5000` | 最大训练迭代次数 |
+| `--learning_rate` | `3e-4` | 学习率 |
+| `--eval_interval` | `500` | 评估间隔 |
+| `--tokenizer` | `char` | 分词器类型：`char`, `bpe` |
+| `--resume` | `None` | 恢复训练的检查点路径 |
+| `--device` | `auto` | 设备：`auto`, `mps`, `cuda`, `cpu` |
+| `--seed` | `42` | 随机种子 |
+
+#### 模型配置对比：
+
+| 配置 | 层数 | 头数 | 嵌入维度 | 参数量 | 内存需求 |
+|------|------|------|----------|--------|----------|
+| `nano` | 4 | 4 | 256 | ~5M | 低 (~4GB) |
+| `small` | 6 | 6 | 384 | ~15M | 中 (~8GB) |
+| `medium` | 8 | 8 | 512 | ~40M | 高 (~16GB) |
+
+#### 内存不足解决方案：
 
 ```bash
-python generate.py --prompt "To be, or not to be"
+# 方案1：使用更小的配置
+python train.py --config nano --tokenizer bpe
+
+# 方案2：减少批次大小
+python train.py --batch_size 16
+
+# 方案3：使用字符级分词器（词表小）
+python train.py --tokenizer char
+
+# 方案4：设置MPS内存限制（macOS）
+export PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0
+python train.py --batch_size 16
 ```
+
+### 5. 推理/生成文本
+
+训练完成后，使用 `generate.py` 进行文本生成：
+
+```bash
+# 基本生成（使用最佳模型）
+python generate.py --prompt "To be, or not to be"
+
+# 指定检查点
+python generate.py --checkpoint checkpoints/checkpoint_5000.pt --prompt "ROMEO:"
+
+# 调整生成参数
+python generate.py --prompt "ROMEO:" --max_tokens 500 --temperature 0.8
+
+# 使用Top-K采样
+python generate.py --prompt "ROMEO:" --top_k 40
+
+# 使用Top-P（核）采样
+python generate.py --prompt "ROMEO:" --top_p 0.9
+
+# 交互模式（持续对话）
+python generate.py --interactive
+```
+
+#### 生成参数说明：
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `--checkpoint` | `checkpoints/best_model.pt` | 模型检查点路径 |
+| `--prompt` | `""` | 输入提示文本 |
+| `--max_tokens` | `200` | 最大生成token数 |
+| `--temperature` | `0.8` | 温度参数（越高越随机，越低越确定） |
+| `--top_k` | `None` | Top-K采样（只从概率最高的K个token中采样） |
+| `--top_p` | `None` | Top-P采样（核采样，累积概率达到P时停止） |
+| `--interactive` | `False` | 交互模式 |
+| `--device` | `auto` | 计算设备 |
+
+#### 采样策略说明：
+
+- **Temperature（温度）**:
+  - `temperature = 1.0`: 正常采样
+  - `temperature < 1.0`: 更确定，倾向于高概率token
+  - `temperature > 1.0`: 更随机，增加多样性
+  - `temperature → 0`: 接近贪婪搜索
+
+- **Top-K采样**: 只从概率最高的K个token中采样，避免低概率token
+- **Top-P采样**: 从累积概率达到P的最小token集合中采样
 
 ## 模型配置
 
-默认配置（nano版本）：
+默认配置（small版本）：
 
 | 参数 | 值 | 说明 |
 |------|-----|------|
@@ -102,6 +196,55 @@ python generate.py --prompt "To be, or not to be"
 | d_model | 384 | 嵌入维度 |
 | block_size | 256 | 最大序列长度 |
 | dropout | 0.1 | Dropout率 |
+
+## 训练中文语料
+
+### 1. 准备中文数据
+
+将你的中文文本文件（如 `.txt`）放到项目中，然后运行：
+
+```bash
+# 使用自定义中文文本文件
+python data/prepare_data.py --input /path/to/your/chinese.txt --name chinese
+
+# 示例：使用红楼梦文本
+python data/prepare_data.py --input data/raw/hongloumeng.txt --name hongloumeng
+```
+
+### 2. 训练中文模型
+
+**重要：中文训练推荐使用BPE分词器**
+
+```bash
+# 使用BPE分词器训练（推荐中文）
+python train.py --tokenizer bpe --max_iters 10000
+
+# 使用更大的模型（中文语料通常较大）
+python train.py --config medium --tokenizer bpe --max_iters 20000
+```
+
+### 3. 生成中文文本
+
+```bash
+# 生成中文文本
+python generate.py --prompt "红楼梦" --max_tokens 500 --temperature 0.8
+```
+
+### 中文训练建议
+
+| 建议 | 说明 |
+|------|------|
+| 分词器 | 推荐使用BPE（`--tokenizer bpe`） |
+| 语料大小 | 中文语料建议至少10MB以上 |
+| 模型大小 | 中文建议使用medium或更大配置 |
+| 训练迭代 | 中文语料建议10000次迭代以上 |
+
+### 常见中文语料来源
+
+- **古典文学**: 红楼梦、三国演义、西游记等（公有领域）
+- **维基百科**: 中文维基百科dump
+- **新闻数据**: 公开新闻数据集
+- **小说语料**: 网络公开小说（注意版权）
 
 ## 学习路径
 

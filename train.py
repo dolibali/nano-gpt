@@ -53,10 +53,10 @@ class TrainingConfig:
     tokenizer_type: str = "char"  # "char" 或 "bpe"
     
     # 训练
-    batch_size: int = 64
+    batch_size: int = 32  # 减少批次大小以节省内存
     max_iters: int = 5000
     eval_interval: int = 500
-    eval_iters: int = 100
+    eval_iters: int = 10  # 减少评估迭代次数，加快评估速度
     
     # 优化器
     learning_rate: float = 3e-4
@@ -198,13 +198,14 @@ def load_checkpoint(
     return checkpoint['iteration']
 
 
-def train(config: TrainingConfig, model_config: GPTConfig) -> None:
+def train(config: TrainingConfig, model_config: GPTConfig, resume_from: Optional[str] = None) -> None:
     """
     训练主函数
     
     参数:
         config: 训练配置
         model_config: 模型配置
+        resume_from: 恢复训练的检查点路径
     """
     print("=" * 60)
     print("Nano-GPT 训练")
@@ -262,6 +263,16 @@ def train(config: TrainingConfig, model_config: GPTConfig) -> None:
     # 创建检查点目录
     os.makedirs(config.checkpoint_dir, exist_ok=True)
     
+    # 恢复训练
+    start_iter = 0
+    if resume_from is not None:
+        if os.path.exists(resume_from):
+            print(f"\n从检查点恢复: {resume_from}")
+            start_iter = load_checkpoint(resume_from, model, optimizer)
+            print(f"从迭代 {start_iter} 继续训练")
+        else:
+            print(f"警告: 检查点文件不存在 {resume_from}")
+    
     # 创建进度日志
     logger = ProgressLogger(
         total_iters=config.max_iters,
@@ -277,9 +288,21 @@ def train(config: TrainingConfig, model_config: GPTConfig) -> None:
     
     start_time = time.time()
     
-    for iteration in range(config.max_iters):
+    # 首次预热（MPS/CUDA第一次运行可能较慢）
+    print("预热模型...")
+    warmup_x, warmup_y = next(train_iter)
+    warmup_x, warmup_y = warmup_x.to(device), warmup_y.to(device)
+    with torch.no_grad():
+        _ = model(warmup_x)
+    print("预热完成，开始训练循环\n")
+    
+    # 重新创建迭代器
+    train_iter = iter(train_loader)
+    
+    for iteration in range(start_iter, config.max_iters):
         # 评估
         if iteration % config.eval_interval == 0 or iteration == config.max_iters - 1:
+            print(f"评估中... (迭代 {iteration})")
             losses = estimate_loss(
                 model, train_loader, val_loader,
                 config.eval_iters, device
@@ -326,8 +349,10 @@ def train(config: TrainingConfig, model_config: GPTConfig) -> None:
         # 更新参数
         optimizer.step()
         
-        # 日志
-        logger.log(iteration, loss.item(), lr)
+        # 日志（每10次迭代打印一次，更频繁的反馈）
+        if iteration % 10 == 0:
+            elapsed = time.time() - start_time
+            print(f"迭代 {iteration}/{config.max_iters} | 损失: {loss.item():.4f} | LR: {lr:.2e} | 时间: {elapsed:.1f}s")
         
         # 保存检查点
         if iteration > 0 and iteration % config.save_interval == 0:
@@ -386,6 +411,14 @@ def main():
     parser.add_argument("--seed", type=int, default=42, help="随机种子")
     parser.add_argument("--device", type=str, default="auto", help="设备")
     
+    # 恢复训练
+    parser.add_argument(
+        "--resume",
+        type=str,
+        default=None,
+        help="从检查点恢复训练的路径（例如: checkpoints/checkpoint_1000.pt）"
+    )
+    
     args = parser.parse_args()
     
     # 获取模型配置
@@ -408,7 +441,7 @@ def main():
     )
     
     # 开始训练
-    train(training_config, model_config)
+    train(training_config, model_config, resume_from=args.resume)
 
 
 if __name__ == "__main__":
