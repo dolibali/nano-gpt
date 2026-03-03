@@ -1,0 +1,23 @@
+# Nano-GPT 依赖列表
+
+# 深度学习框架
+torch>=2.0.0
+
+# 数值计算
+numpy>=1.24.0
+
+# 分词器
+tiktoken>=0.5.0
+
+# 进度条
+tqdm>=4.65.0
+
+# 可视化
+matplotlib>=3.7.0
+
+# 配置管理
+dataclasses-json>=0.5.14
+
+# Jupyter支持（可选，用于实验）
+# jupyter>=1.0.0
+# notebook>=7.0.0

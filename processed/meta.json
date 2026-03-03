@@ -1,0 +1,20 @@
+{
+  "char": {
+    "tokenizer_type": "char",
+    "vocab_size": 65,
+    "train_size": 1003854,
+    "val_size": 111540,
+    "train_path": "/Users/zhangrich/work/nano-gpt/processed/train_char.bin",
+    "val_path": "/Users/zhangrich/work/nano-gpt/processed/val_char.bin",
+    "tokenizer_path": "/Users/zhangrich/work/nano-gpt/processed/tokenizer_char.json"
+  },
+  "bpe": {
+    "tokenizer_type": "bpe",
+    "vocab_size": 50257,
+    "train_size": 304222,
+    "val_size": 33803,
+    "train_path": "/Users/zhangrich/work/nano-gpt/processed/train_bpe.bin",
+    "val_path": "/Users/zhangrich/work/nano-gpt/processed/val_bpe.bin",
+    "encoding_name": "gpt2"
+  }
+}
